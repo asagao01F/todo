@@ -10,7 +10,6 @@ import (
 	"todo/base/usecase"
 )
 
-
 // 1. HealthUsecaseの実態の代わりに使う「手動モック」を定義
 type mockHealthUsecase struct {
 	mockResult usecase.HealthStatus

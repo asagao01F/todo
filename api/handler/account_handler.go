@@ -1,11 +1,11 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/oapi-codegen/runtime/types"
 	"net/http"
 	"todo/base/model"
-	"context"
-	"github.com/oapi-codegen/runtime/types"
 )
 
 // AccountUsecaseInterface は Handlerが求めるUsecaseのインターフェース定義
@@ -34,7 +34,7 @@ func (h *AccountHandler) RegisterAccount(w http.ResponseWriter, r *http.Request)
 
 	// Usecaseの引数に合わせて model.Account を組み立てる
 	account := &model.Account{
-		Username :     req.Username,
+		Username: req.Username,
 		Email:    types.Email(req.Email),
 		Password: req.Password, // パスワードのハッシュ化ロジック等をUsecase側に持たせる場合はこのままでOK
 	}
@@ -53,8 +53,8 @@ func (h *AccountHandler) RegisterAccount(w http.ResponseWriter, r *http.Request)
 	// 登録成功時は、作成されたデータをレスポンス型にマッピング
 	// (GORMでの保存成功時に account.ID が自動で採番されている前提)
 	res := AccountResponse{
-		Id:    int64(account.ID),
-		Email: types.Email(account.Email),
+		Id:       int64(account.ID),
+		Email:    types.Email(account.Email),
 		Username: account.Username,
 	}
 
@@ -79,8 +79,8 @@ func (h *AccountHandler) GetAccountById(w http.ResponseWriter, r *http.Request, 
 
 	// レスポンス型へのマッピング
 	res := AccountResponse{
-		Id:    int64(account.ID),
-		Email: types.Email(account.Email),
+		Id:       int64(account.ID),
+		Email:    types.Email(account.Email),
 		Username: account.Username,
 	}
 

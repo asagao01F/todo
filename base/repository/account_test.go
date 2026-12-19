@@ -10,9 +10,9 @@ import (
 	"todo/base/model"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/oapi-codegen/runtime/types"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"github.com/oapi-codegen/runtime/types"
 )
 
 // GORMとsqlmockを初期化するヘルパー関数

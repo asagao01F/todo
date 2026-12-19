@@ -16,8 +16,8 @@ import (
 // 1. Usecaseのインターフェースを満たすテスト用のモック構造体を定義
 type mockTodoUsecase struct {
 	// テストケースごとに期待する戻り値を外からコントロールするためのフィールド
-	fakeCreateTodoFn func(ctx context.Context, title string, description string, accountId *int64, dueDate time.Time) (*model.Todo, error)
-	fakeGetTodoByIDFn func(ctx context.Context, id uint) (*model.Todo, error)
+	fakeCreateTodoFn    func(ctx context.Context, title string, description string, accountId *int64, dueDate time.Time) (*model.Todo, error)
+	fakeGetTodoByIDFn   func(ctx context.Context, id uint) (*model.Todo, error)
 	fakeFetchTodoListFn func(ctx context.Context, accountId *int64) ([]*model.Todo, error)
 }
 
@@ -61,7 +61,7 @@ func TestTodoHandler_CreateTodo(t *testing.T) {
 			Title:       "テストタスク",
 			Description: &desc,
 			AccountId:   &[]int64{1}[0],
-			DueDate: &now,
+			DueDate:     &now,
 		}
 		bodyBytes, _ := json.Marshal(reqBody)
 
