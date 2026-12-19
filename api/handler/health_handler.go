@@ -1,21 +1,21 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
 	"todo/base/usecase"
-    "context"
 )
 
 // 1. Handlerが求めるUsecaseのインターフェースを定義
 type HealthUsecaseInterface interface {
-    DiagnoseHealth(ctx context.Context) usecase.HealthStatus
+	DiagnoseHealth(ctx context.Context) usecase.HealthStatus
 }
 
 type HealthHandler struct {
-    // 2. 構造体ではなく、インターフェースに依存させる
-    usecase HealthUsecaseInterface 
+	// 2. 構造体ではなく、インターフェースに依存させる
+	usecase HealthUsecaseInterface
 }
 
 // NewHealthHandler はHealthHandlerのインスタンスを生成します

@@ -10,12 +10,14 @@ services:
       # もしファイル単体の場合は以下のようにします
       # - ./config.yaml:/root/config/config.yaml
     environment:
-      - DB_HOST=postgres-db     # 将来k8sのSecret等に置き換わる部分
-      - DB_USER=test
-      - DB_PASSWORD=password
-      - DB_NAME=todo
+      # config/config.go は TODO_ プレフィックス付きの環境変数を読む（キーの . は _ に置換）
+      - TODO_DATABASE_POSTGRES_HOST=postgres-db     # 将来k8sのSecret等に置き換わる部分
+      - TODO_DATABASE_POSTGRES_USER=test
+      - TODO_DATABASE_POSTGRES_PASSWORD=password
+      - TODO_DATABASE_POSTGRES_DBNAME=todo
     depends_on:
-      - postgres-db  # PostgreSQLが起動してからGoアプリを起動する
+      postgres-db:
+        condition: service_healthy  # PostgreSQLが接続を受け付けられる状態になってからGoアプリを起動する
     restart: always
 
   # ② Nginxコンテナ（API Gatewayの役割）
@@ -41,6 +43,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data # データを永続化（コンテナを消してもデータが残るようにする）
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d todo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     restart: always
 
 # データの保存場所を定義

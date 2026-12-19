@@ -51,13 +51,13 @@ func TestTodoUsecase_CreateTodo(t *testing.T) {
 		// 【修正】テーブル名を "todo" に変更し、全7カラムの引数に対応
 		mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "todo" ("account_id","title","description","is_completed","due_date","created_at","updated_at") VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING "id"`)).
 			WithArgs(
-				uint(1),              // account_id (デフォルト)
-				title,                // title
-				description,          // description
-				false,                // is_completed
-				sqlmock.AnyArg(),     // due_date
-				sqlmock.AnyArg(),     // created_at
-				sqlmock.AnyArg(),     // updated_at
+				uint(1),          // account_id (デフォルト)
+				title,            // title
+				description,      // description
+				false,            // is_completed
+				sqlmock.AnyArg(), // due_date
+				sqlmock.AnyArg(), // created_at
+				sqlmock.AnyArg(), // updated_at
 			).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(uint(1)))
 		mock.ExpectCommit()

@@ -4,5 +4,5 @@ database:
   postgres:
     host: "prod-db-rds.amazonaws.com" # 例：AWS上のDBなど
     user: "prod_admin"
-    password: "super_secret_password_here"
+    # パスワードはファイルに書かず、環境変数 TODO_DATABASE_POSTGRES_PASSWORD で渡す
     ssl_mode: "require" # 本番はSSLを有効に

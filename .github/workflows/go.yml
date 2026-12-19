@@ -1,4 +1,4 @@
-name: Go
+name: CI/CD
 
 on:
   push:
@@ -7,26 +7,12 @@ on:
     branches: [ "main" ]
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # 1. ビルドとテスト（GitHub のサーバー上で実行）
+  #    テストは sqlmock を使うので DB は不要
+  # ---------------------------------------------------------------------------
   build:
     runs-on: ubuntu-latest
-
-    # ジョブに必要な外部サービス（Dockerコンテナ）を定義します
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: test_db
-        # コンテナの5432ポートを、ホスト（Runner）の5432ポートにマッピングします
-        ports:
-          - 5432:5432
-        # データベースが完全に起動するまで待つためのヘルスチェック
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     steps:
     - uses: actions/checkout@v4
@@ -39,12 +25,54 @@ jobs:
     - name: Build
       run: go build -v ./...
 
+    - name: Vet
+      run: go vet ./...
+
     - name: Test
-      # 環境変数を通じて、GoのテストコードにDB接続情報を渡します
-      env:
-        DB_HOST: localhost
-        DB_PORT: 5432
-        DB_USER: user
-        DB_PASSWORD: password
-        DB_NAME: test_db
       run: go test -v ./...
+
+  # ---------------------------------------------------------------------------
+  # 2. デプロイ（自分の PC のセルフホストランナー上で実行）
+  #    main への push のときだけ、build が成功した後に実行する
+  # ---------------------------------------------------------------------------
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64]
+    # デプロイが重ならないように、同時に1つだけ実行する
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # 以前の方式（docker run 単体）で作ったコンテナが残っていたら削除する
+    - name: Remove legacy container
+      run: docker rm -f my-go-app-container || true
+
+    # アプリ + nginx + PostgreSQL を docker compose で起動（変更があれば再ビルド・再作成）
+    # プロジェクト名を固定して、チェックアウト先のフォルダ名に左右されないようにする
+    - name: Deploy with docker compose
+      run: docker compose --project-name todo up -d --build --remove-orphans
+
+    # nginx 経由で /health を叩き、200 が返るまで最大60秒待つ
+    - name: Health check
+      run: |
+        for i in $(seq 1 30); do
+          if curl -fsS http://localhost/health; then
+            echo
+            echo "Deploy succeeded"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "Health check failed"
+        docker compose --project-name todo ps
+        docker compose --project-name todo logs --tail=100 go-app
+        exit 1
+
+    # 古い不要になったイメージを削除してディスクを節約
+    - name: Clean up old images
+      run: docker image prune -f

@@ -4,10 +4,17 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"todo/base/model"
-    "todo/base/repository"
 	"time"
+	"todo/base/model"
 )
+
+// TodoRepository は TodoUsecase が必要とする永続化処理のインターフェースです。
+// repository.PostgresTodoRepository がこれを満たします。
+type TodoRepository interface {
+	Create(ctx context.Context, todo *model.Todo) error
+	FindByID(ctx context.Context, id uint) (*model.Todo, error)
+	FindAll(ctx context.Context, accountId *int64) ([]*model.Todo, error)
+}
 
 type TodoUsecaseInterface interface {
 	CreateTodo(ctx context.Context, title string, description string, accountId *int64, dueDate time.Time) (*model.Todo, error)
@@ -16,10 +23,10 @@ type TodoUsecaseInterface interface {
 }
 
 type TodoUsecase struct {
-	todoRepo *repository.PostgresTodoRepository // 以前定義したリポジトリ
+	todoRepo TodoRepository
 }
 
-func NewTodoUsecase(todoRepo *repository.PostgresTodoRepository) *TodoUsecase {
+func NewTodoUsecase(todoRepo TodoRepository) *TodoUsecase {
 	return &TodoUsecase{todoRepo: todoRepo}
 }
 

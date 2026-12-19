@@ -6,15 +6,22 @@ import (
 	"fmt"
 	"strings"
 	"todo/base/model"
-	"todo/base/repository"
 )
 
-type AccountUsecase struct {
-	accountRepo *repository.PostgresAccountRepository // 以前定義したリポジトリ
+// AccountRepository は AccountUsecase が必要とする永続化処理のインターフェースです。
+// repository.PostgresAccountRepository がこれを満たします。
+type AccountRepository interface {
+	Create(ctx context.Context, account *model.Account) error
+	FindByID(ctx context.Context, id uint) (*model.Account, error)
+	FindByEmail(ctx context.Context, email string) (*model.Account, error)
 }
 
-func NewAccountUsecase(postgresAccountRepo *repository.PostgresAccountRepository) *AccountUsecase {
-	return &AccountUsecase{accountRepo: postgresAccountRepo}
+type AccountUsecase struct {
+	accountRepo AccountRepository
+}
+
+func NewAccountUsecase(accountRepo AccountRepository) *AccountUsecase {
+	return &AccountUsecase{accountRepo: accountRepo}
 }
 
 // RegisterAccount: アカウントの新規登録
