@@ -4,7 +4,12 @@ Guidance for Claude Code when working in this repository.
 
 ## Project overview
 
-A TODO management REST API written in Go. Module name: `todo` (Go 1.25).
+A TODO management app. This repository holds both parts, which are deployed as separate applications (separate container images):
+
+- **API** (repository root): REST API written in Go. Module name: `todo` (Go 1.25). Covered by this file.
+- **UI** (`ui/`): Vite + React + TypeScript frontend. See `ui/CLAUDE.md` for its own guidance.
+
+API stack:
 
 - Router: `go-chi/chi/v5`
 - ORM / DB: GORM + PostgreSQL
@@ -54,6 +59,7 @@ base/
   usecase/           Business logic and validation
   repository/        DB access (GORM)
 config/              Config loading and YAML files
+ui/                  Frontend (separate app; see ui/CLAUDE.md). Excluded from Go packages (`ignore ./ui` in go.mod) and from the API Docker build (.dockerignore)
 init.sql             Initial PostgreSQL schema (run on docker compose startup)
 ```
 
@@ -96,13 +102,15 @@ See README.md for details.
 
 - `.github/workflows/go.yml`:
   - `build` job: `go build`, `go vet`, `go test` on PRs and pushes to main (GitHub-hosted)
-  - `deploy` job: on push to main, only after `build` succeeds, runs `docker compose --project-name todo up -d --build` on a self-hosted runner and checks `http://localhost/health`
+  - `deploy` job (API only): on push to main, only after `build` succeeds, runs `docker compose --project-name todo up -d --build` on a self-hosted runner and checks `http://localhost/health`
+- `.github/workflows/ui.yml`: `npm ci`, `npm run lint`, `npm run build` in `ui/`, only when `ui/**` changes
 - `.github/workflows/discord-notification.yml`: posts to Discord when a PR is opened (action pinned to a commit SHA)
 - Do not push directly to main. Create a branch and open a PR
 
 ## Working rules
 
-- Run `gofmt -l .`, `go vet ./...`, and `go test ./...` before reporting work as done
+- Run `gofmt -l .`, `go vet ./...`, and `go test ./...` before reporting work as done (for changes under `ui/`, follow `ui/CLAUDE.md` instead)
+- When `openapi.yaml` changes, also update the matching TypeScript types in `ui/`
 - After adding a dependency to `go.mod`, run `go mod tidy` and commit `go.sum` with it
 - Do not hand-edit generated files (`*.gen.go`) or `go.sum`
 - Respond to the user in Japanese

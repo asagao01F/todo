@@ -1,6 +1,8 @@
 # todo-ui
 
-[todo](../todo) API のフロントエンド。Vite + React + TypeScript。
+todo API（リポジトリのルート）のフロントエンド。Vite + React + TypeScript。
+
+コマンドはすべてこの `ui/` ディレクトリで実行します。
 
 ## 動かし方
 

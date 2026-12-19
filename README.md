@@ -1,12 +1,15 @@
 # todo
 
-Go 製の TODO 管理 REST API です。
+TODO 管理アプリです。Go 製の REST API と、React 製の UI（`ui/`）を1つのリポジトリで管理しています。
 
 - 言語: Go 1.25（モジュール名 `todo`）
 - ルーター: go-chi/chi
 - DB: PostgreSQL（ORM は GORM）
 - 設定: viper（YAML + 環境変数）
 - API 定義: `openapi.yaml` から oapi-codegen でコードを生成
+- UI: Vite + React + TypeScript（`ui/`。詳細は [`ui/README.md`](ui/README.md)）
+
+API と UI は、別々のコンテナイメージ・別々のアプリケーションとしてデプロイする想定です。
 
 ---
 
@@ -52,9 +55,10 @@ Go 製の TODO 管理 REST API です。
 │   ├── usecase/           ビジネスロジック・バリデーション
 │   └── repository/        DB アクセス（GORM）
 ├── config/                設定ファイルと読み込み処理
+├── ui/                    フロントエンド（Vite + React + TypeScript）
 ├── openapi.yaml           API 定義
 ├── init.sql               DB の初期スキーマ（account / todo テーブル）
-├── Dockerfile             アプリのイメージ（マルチステージビルド）
+├── Dockerfile             API のイメージ（マルチステージビルド。ui/ は .dockerignore で除外）
 ├── docker-compose.yml     アプリ + nginx + PostgreSQL をまとめて起動
 ├── nginx.conf             nginx（:80 → go-app:8080 に転送）
 └── .github/workflows/     GitHub Actions（後述）
@@ -101,12 +105,24 @@ go run ./api
 curl http://localhost:8080/health
 ```
 
+### UI の起動
+
+API を起動したうえで、別のターミナルで実行します。
+
+```bash
+cd ui
+npm install
+npm run dev        # http://localhost:5173
+```
+
 ### テストなど
 
 ```bash
 go test ./...      # テスト（sqlmock を使うので DB は不要）
 go vet ./...       # 静的解析
 gofmt -l .         # 未フォーマットのファイルを表示
+
+cd ui && npm run lint && npm run build   # UI の lint と型チェック + ビルド
 ```
 
 ### API を変更するとき
@@ -153,14 +169,15 @@ go run github.com/deepmap/oapi-codegen/cmd/oapi-codegen@v1.16.3 \
 
 ## CI/CD の全体像
 
-GitHub Actions のワークフローは `.github/workflows/` に2つあります。
+GitHub Actions のワークフローは `.github/workflows/` に3つあります。
 
 ```
  ブランチで開発
       │
       ▼
  PR を作成 ──────────────┬──▶ [discord-notification.yml] Discord に通知
-      │                  └──▶ [go.yml: build] ビルド + vet + テスト（GitHub のサーバー上）
+      │                  ├──▶ [go.yml: build] ビルド + vet + テスト（GitHub のサーバー上）
+      │                  └──▶ [ui.yml: build] UI の lint + ビルド（ui/ に変更があるときだけ）
       ▼
  main にマージ（push）────▶ [go.yml: build] ビルド + vet + テスト（GitHub のサーバー上）
                                   │ 成功したら
@@ -194,7 +211,16 @@ GitHub Actions のワークフローは `.github/workflows/` に2つあります
 
 デプロイ後は、ランナーの PC で `http://localhost/health` にアクセスすると動作を確認できます。DB のデータは Docker ボリューム（`todo_postgres_data`）に残るので、再デプロイしても消えません。
 
-### 2. `discord-notification.yml` — PR の Discord 通知
+### 2. `ui.yml` — UI の CI（lint・ビルド）
+
+| 項目 | 内容 |
+|---|---|
+| きっかけ | main への push、main 向けの PR のうち、`ui/` か `ui.yml` 自体に変更があるもの |
+| 実行場所 | GitHub のサーバー（`ubuntu-latest`） |
+| 内容 | Node.js 24 をセットアップ → `ui/` で `npm ci` → `npm run lint` → `npm run build`（型チェック + ビルド） |
+| 補足 | まだデプロイはしません。`go.yml` は `ui/` だけの変更でも動くので、UI の変更のマージでも API の再デプロイが走ります |
+
+### 3. `discord-notification.yml` — PR の Discord 通知
 
 | 項目 | 内容 |
 |---|---|
