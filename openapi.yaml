@@ -48,7 +48,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TodoResponse'
         '400':
-          description: 不正なリクエスト形式
+          description: 不正なリクエスト形式、または必須項目（title / dueDate）が不足している場合
           content:
             application/json:
               schema:
@@ -291,6 +291,7 @@ components:
       type: object
       required:
         - title
+        - dueDate
       properties:
         accountId:
           type: integer

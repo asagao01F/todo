@@ -27,13 +27,19 @@ func (h *TodoHandler) CreateTodo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// dueDate は必須。省略されると JSON デコード後はゼロ値になるため、ここで弾く
+	if req.DueDate.IsZero() {
+		h.respondWithError(w, http.StatusBadRequest, "dueDate は必須です", nil)
+		return
+	}
+
 	var desc string
 	if req.Description != nil {
 		desc = *req.Description
 	}
 
 	// 【変更】ビジネスロジックとDB保存はUsecaseに丸投げする
-	todo, err := h.todoUsecase.CreateTodo(r.Context(), req.Title, desc, req.AccountId, *req.DueDate)
+	todo, err := h.todoUsecase.CreateTodo(r.Context(), req.Title, desc, req.AccountId, req.DueDate)
 	if err != nil {
 		h.respondWithError(w, http.StatusInternalServerError, "データの保存に失敗しました", []string{err.Error()})
 		return
@@ -107,16 +113,8 @@ func (h *TodoHandler) GetTodoById(w http.ResponseWriter, r *http.Request, id int
 		return
 	}
 
-	// OpenAPIレスポンス型へのマッピング
-	res := TodoResponse{
-		Id:          int64(todo.ID),
-		Title:       todo.Title,
-		Description: &todo.Description,
-		Completed:   todo.IsCompleted,
-		CreatedAt:   todo.CreatedAt,
-	}
-
-	h.respondWithJSON(w, http.StatusOK, res)
+	// OpenAPIレスポンス型へのマッピング（DueDate を含む全項目を詰める）
+	h.respondWithJSON(w, http.StatusOK, toTodoResponse(todo))
 }
 
 // UpdateTodo は PATCH /todos/{id} を処理し、指定したIDのTODOを部分更新します。
