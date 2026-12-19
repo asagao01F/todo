@@ -73,7 +73,7 @@ func TestTodoHandler_CreateTodo(t *testing.T) {
 			Title:       "テストタスク",
 			Description: &desc,
 			AccountId:   &[]int64{1}[0],
-			DueDate:     &now,
+			DueDate:     now,
 		}
 		bodyBytes, _ := json.Marshal(reqBody)
 
@@ -119,6 +119,26 @@ func TestTodoHandler_CreateTodo(t *testing.T) {
 		}
 	})
 
+	t.Run("失敗: dueDateが省略された場合、panicせず400 Bad Requestを返すこと", func(t *testing.T) {
+		mockUc := &mockTodoUsecase{} // Usecase は呼ばれないので空でOK
+		handler := NewTodoHandler(mockUc)
+
+		req := httptest.NewRequest(http.MethodPost, "/todos", bytes.NewBufferString(`{"title": "期限なしタスク"}`))
+		rec := httptest.NewRecorder()
+
+		handler.CreateTodo(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("expected status 400, got %d", rec.Code)
+		}
+
+		var res ErrorResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &res)
+		if res.Message != "dueDate は必須です" {
+			t.Errorf("unexpected error message: %s", res.Message)
+		}
+	})
+
 	t.Run("失敗: Usecase側でエラー（保存失敗など）が起きた場合、500 Internal Server Errorを返すこと", func(t *testing.T) {
 		mockUc := &mockTodoUsecase{
 			fakeCreateTodoFn: func(ctx context.Context, title string, description string, accountId *int64, dueDate time.Time) (*model.Todo, error) {
@@ -129,7 +149,7 @@ func TestTodoHandler_CreateTodo(t *testing.T) {
 
 		now := time.Now()
 
-		reqBody := CreateTodoRequest{Title: "エラータスク", AccountId: &[]int64{1}[0], DueDate: &now}
+		reqBody := CreateTodoRequest{Title: "エラータスク", AccountId: &[]int64{1}[0], DueDate: now}
 		bodyBytes, _ := json.Marshal(reqBody)
 
 		req := httptest.NewRequest(http.MethodPost, "/todos", bytes.NewBuffer(bodyBytes))
@@ -155,6 +175,7 @@ func TestTodoHandler_CreateTodo(t *testing.T) {
 func TestTodoHandler_GetTodoById(t *testing.T) {
 	t.Run("成功: 存在するIDが指定された場合、200 OKと該当データを返すこと", func(t *testing.T) {
 		targetID := uint(456)
+		dueDate := time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
 		mockUc := &mockTodoUsecase{
 			fakeGetTodoByIDFn: func(ctx context.Context, id uint) (*model.Todo, error) {
 				if id != targetID {
@@ -165,6 +186,7 @@ func TestTodoHandler_GetTodoById(t *testing.T) {
 					Title:       "取得できたタスク",
 					Description: "説明書き",
 					IsCompleted: true,
+					DueDate:     dueDate,
 					CreatedAt:   time.Now(),
 				}, nil
 			},
@@ -188,6 +210,9 @@ func TestTodoHandler_GetTodoById(t *testing.T) {
 
 		if res.Id != int64(targetID) || res.Title != "取得できたタスク" || res.Completed != true {
 			t.Errorf("unexpected response: %+v", res)
+		}
+		if !res.DueDate.Equal(dueDate) {
+			t.Errorf("expected dueDate %v, got %v", dueDate, res.DueDate)
 		}
 	})
 

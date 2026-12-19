@@ -22,10 +22,10 @@ type AccountResponse struct {
 
 // CreateTodoRequest defines model for CreateTodoRequest.
 type CreateTodoRequest struct {
-	AccountId   *int64     `json:"accountId,omitempty"`
-	Description *string    `json:"description,omitempty"`
-	DueDate     *time.Time `json:"dueDate,omitempty"`
-	Title       string     `json:"title"`
+	AccountId   *int64    `json:"accountId,omitempty"`
+	Description *string   `json:"description,omitempty"`
+	DueDate     time.Time `json:"dueDate"`
+	Title       string    `json:"title"`
 }
 
 // ErrorResponse defines model for ErrorResponse.
