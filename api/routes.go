@@ -52,13 +52,23 @@ func (c *CombinedServer) GetTodoList(w http.ResponseWriter, r *http.Request, par
 	c.TodoHandler.GetTodoList(w, r, params)
 }
 
+// 5. TODO更新の委譲
+func (c *CombinedServer) UpdateTodo(w http.ResponseWriter, r *http.Request, id int64) {
+	c.TodoHandler.UpdateTodo(w, r, id)
+}
+
+// 6. TODO削除の委譲
+func (c *CombinedServer) DeleteTodo(w http.ResponseWriter, r *http.Request, id int64) {
+	c.TodoHandler.DeleteTodo(w, r, id)
+}
+
 // -----------------------------------------------------------------------------
-// 5. アカウント登録の委譲
+// 7. アカウント登録の委譲
 func (c *CombinedServer) RegisterAccount(w http.ResponseWriter, r *http.Request) {
 	c.AccountHandler.RegisterAccount(w, r)
 }
 
-// 6. アカウント取得の委譲
+// 8. アカウント取得の委譲
 func (c *CombinedServer) GetAccountById(w http.ResponseWriter, r *http.Request, id int64) {
 	c.AccountHandler.GetAccountById(w, r, id)
 }

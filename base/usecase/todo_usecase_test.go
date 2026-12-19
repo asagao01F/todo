@@ -2,14 +2,18 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"testing"
 	"time"
 
+	"todo/base/model"
 	"todo/base/repository"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -172,4 +176,192 @@ func TestTodoUsecase_GetTodoByID(t *testing.T) {
 			t.Errorf("expected todo to be nil, got %+v", todo)
 		}
 	})
+}
+
+// fakeTodoRepository は TodoRepository を満たすテスト用のフェイクです。
+// Update / Delete のロジックを DB を介さずに検証するために使います。
+type fakeTodoRepository struct {
+	findByIDFn func(ctx context.Context, id uint) (*model.Todo, error)
+	updateFn   func(ctx context.Context, todo *model.Todo) error
+	deleteFn   func(ctx context.Context, id uint) (bool, error)
+
+	updateCalled bool
+}
+
+func (f *fakeTodoRepository) Create(ctx context.Context, todo *model.Todo) error {
+	return errors.New("not implemented")
+}
+
+func (f *fakeTodoRepository) FindByID(ctx context.Context, id uint) (*model.Todo, error) {
+	return f.findByIDFn(ctx, id)
+}
+
+func (f *fakeTodoRepository) FindAll(ctx context.Context, accountId *int64) ([]*model.Todo, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (f *fakeTodoRepository) Update(ctx context.Context, todo *model.Todo) error {
+	f.updateCalled = true
+	return f.updateFn(ctx, todo)
+}
+
+func (f *fakeTodoRepository) Delete(ctx context.Context, id uint) (bool, error) {
+	return f.deleteFn(ctx, id)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestTodoUsecase_UpdateTodo(t *testing.T) {
+	originalDue := time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
+	newDue := time.Date(2026, 7, 1, 18, 0, 0, 0, time.UTC)
+	errDB := errors.New("db connection error")
+
+	existing := func() *model.Todo {
+		return &model.Todo{
+			ID:          1,
+			Title:       "元のタイトル",
+			Description: "元の説明",
+			IsCompleted: false,
+			DueDate:     originalDue,
+		}
+	}
+
+	tests := []struct {
+		name        string
+		input       TodoUpdateInput
+		findByIDFn  func(ctx context.Context, id uint) (*model.Todo, error)
+		updateFn    func(ctx context.Context, todo *model.Todo) error
+		want        *model.Todo
+		wantErr     error
+		wantUpdated bool
+	}{
+		{
+			name:  "成功: 完了状態だけを指定すると、他の項目は元の値のまま残ること",
+			input: TodoUpdateInput{Completed: ptr(true)},
+			want: &model.Todo{
+				ID: 1, Title: "元のタイトル", Description: "元の説明", IsCompleted: true, DueDate: originalDue,
+			},
+			wantUpdated: true,
+		},
+		{
+			name: "成功: すべての項目を指定すると、すべて上書きされること",
+			input: TodoUpdateInput{
+				Title:       ptr("新しいタイトル"),
+				Description: ptr(""),
+				DueDate:     &newDue,
+				Completed:   ptr(true),
+			},
+			want: &model.Todo{
+				ID: 1, Title: "新しいタイトル", Description: "", IsCompleted: true, DueDate: newDue,
+			},
+			wantUpdated: true,
+		},
+		{
+			name:    "失敗: タイトルが空白のみの場合、DBに触れずに ErrEmptyTodoTitle を返すこと",
+			input:   TodoUpdateInput{Title: ptr("   ")},
+			wantErr: ErrEmptyTodoTitle,
+		},
+		{
+			name:  "失敗: 対象が存在しない場合、ErrTodoNotFound を返すこと",
+			input: TodoUpdateInput{Completed: ptr(true)},
+			findByIDFn: func(ctx context.Context, id uint) (*model.Todo, error) {
+				return nil, nil
+			},
+			wantErr: ErrTodoNotFound,
+		},
+		{
+			name:  "失敗: 取得時にDBエラーが起きた場合、エラーをラップして返すこと",
+			input: TodoUpdateInput{Completed: ptr(true)},
+			findByIDFn: func(ctx context.Context, id uint) (*model.Todo, error) {
+				return nil, errDB
+			},
+			wantErr: errDB,
+		},
+		{
+			name:  "失敗: 更新時にDBエラーが起きた場合、エラーをラップして返すこと",
+			input: TodoUpdateInput{Completed: ptr(true)},
+			updateFn: func(ctx context.Context, todo *model.Todo) error {
+				return errDB
+			},
+			wantErr:     errDB,
+			wantUpdated: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeTodoRepository{
+				findByIDFn: tt.findByIDFn,
+				updateFn:   tt.updateFn,
+			}
+			if repo.findByIDFn == nil {
+				repo.findByIDFn = func(ctx context.Context, id uint) (*model.Todo, error) {
+					if id != 1 {
+						return nil, nil
+					}
+					return existing(), nil
+				}
+			}
+			if repo.updateFn == nil {
+				repo.updateFn = func(ctx context.Context, todo *model.Todo) error { return nil }
+			}
+			uc := NewTodoUsecase(repo)
+
+			got, err := uc.UpdateTodo(context.Background(), 1, tt.input)
+
+			assert.Equal(t, tt.wantUpdated, repo.updateCalled)
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.Nil(t, got)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestTodoUsecase_DeleteTodo(t *testing.T) {
+	errDB := errors.New("db connection error")
+
+	tests := []struct {
+		name     string
+		deleteFn func(ctx context.Context, id uint) (bool, error)
+		wantErr  error
+	}{
+		{
+			name: "成功: 削除できた場合、nil を返すこと",
+			deleteFn: func(ctx context.Context, id uint) (bool, error) {
+				return true, nil
+			},
+		},
+		{
+			name: "失敗: 対象が存在しない場合、ErrTodoNotFound を返すこと",
+			deleteFn: func(ctx context.Context, id uint) (bool, error) {
+				return false, nil
+			},
+			wantErr: ErrTodoNotFound,
+		},
+		{
+			name: "失敗: DBエラーが起きた場合、エラーをラップして返すこと",
+			deleteFn: func(ctx context.Context, id uint) (bool, error) {
+				return false, errDB
+			},
+			wantErr: errDB,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uc := NewTodoUsecase(&fakeTodoRepository{deleteFn: tt.deleteFn})
+
+			err := uc.DeleteTodo(context.Background(), 1)
+
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
 }

@@ -31,6 +31,8 @@ Go 製の TODO 管理 REST API です。
 | POST | `/todos` | TODO を作成 |
 | GET  | `/todos?accountId={id}` | TODO 一覧を取得（`accountId` は任意） |
 | GET  | `/todos/{id}` | TODO を ID で取得 |
+| PATCH | `/todos/{id}` | TODO を部分更新（`title` / `description` / `dueDate` / `completed` のうち送った項目だけ更新） |
+| DELETE | `/todos/{id}` | TODO を削除（成功時は 204 No Content） |
 | POST | `/accounts` | アカウント登録 |
 | GET  | `/accounts/{id}` | アカウントを ID で取得 |
 

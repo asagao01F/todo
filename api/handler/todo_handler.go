@@ -2,7 +2,10 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+
+	"todo/base/model"
 	"todo/base/usecase"
 )
 
@@ -114,6 +117,78 @@ func (h *TodoHandler) GetTodoById(w http.ResponseWriter, r *http.Request, id int
 	}
 
 	h.respondWithJSON(w, http.StatusOK, res)
+}
+
+// UpdateTodo は PATCH /todos/{id} を処理し、指定したIDのTODOを部分更新します。
+func (h *TodoHandler) UpdateTodo(w http.ResponseWriter, r *http.Request, id int64) {
+	if id <= 0 {
+		h.respondWithError(w, http.StatusBadRequest, "IDは1以上の整数で指定してください", nil)
+		return
+	}
+
+	var req UpdateTodoRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.respondWithError(w, http.StatusBadRequest, "不正なリクエスト形式です", []string{err.Error()})
+		return
+	}
+
+	todo, err := h.todoUsecase.UpdateTodo(r.Context(), uint(id), usecase.TodoUpdateInput{
+		Title:       req.Title,
+		Description: req.Description,
+		DueDate:     req.DueDate,
+		Completed:   req.Completed,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrTodoNotFound):
+			h.respondWithError(w, http.StatusNotFound, "指定されたタスクが見つかりません", nil)
+		case errors.Is(err, usecase.ErrEmptyTodoTitle):
+			h.respondWithError(w, http.StatusBadRequest, "タイトルは空にできません", nil)
+		default:
+			h.respondWithError(w, http.StatusInternalServerError, "TODOの更新に失敗しました", []string{err.Error()})
+		}
+		return
+	}
+
+	h.respondWithJSON(w, http.StatusOK, toTodoResponse(todo))
+}
+
+// DeleteTodo は DELETE /todos/{id} を処理し、指定したIDのTODOを削除します。
+// 成功時は 204 No Content を返します（ボディなし）。
+func (h *TodoHandler) DeleteTodo(w http.ResponseWriter, r *http.Request, id int64) {
+	if id <= 0 {
+		h.respondWithError(w, http.StatusBadRequest, "IDは1以上の整数で指定してください", nil)
+		return
+	}
+
+	if err := h.todoUsecase.DeleteTodo(r.Context(), uint(id)); err != nil {
+		if errors.Is(err, usecase.ErrTodoNotFound) {
+			h.respondWithError(w, http.StatusNotFound, "指定されたタスクが見つかりません", nil)
+			return
+		}
+		h.respondWithError(w, http.StatusInternalServerError, "TODOの削除に失敗しました", []string{err.Error()})
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// toTodoResponse は model.Todo を OpenAPI のレスポンス型に変換します。
+// 説明が空の場合は description を省略します。
+func toTodoResponse(todo *model.Todo) TodoResponse {
+	var desc *string
+	if todo.Description != "" {
+		d := todo.Description
+		desc = &d
+	}
+	return TodoResponse{
+		Id:          int64(todo.ID),
+		Title:       todo.Title,
+		Description: desc,
+		Completed:   todo.IsCompleted,
+		CreatedAt:   todo.CreatedAt,
+		DueDate:     todo.DueDate,
+	}
 }
 
 // -----------------------------------------------------------------------------

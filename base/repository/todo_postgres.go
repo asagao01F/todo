@@ -81,17 +81,14 @@ func (r *PostgresTodoRepository) Update(ctx context.Context, todo *model.Todo) e
 	return nil
 }
 
-// 5. Delete: TODOの削除
-// .Delete に空のモデルとIDを渡すことで、該当するレコードを削除（DELETE）します。
-func (r *PostgresTodoRepository) Delete(ctx context.Context, id uint) error {
+// Delete は指定したIDのTODOを削除します。
+// 戻り値の bool は、実際にレコードが削除されたかどうか（対象が存在したか）を表します。
+// 対象が存在しないことはエラーとして扱わず、false を返します（FindByID の nil 返却と同じ設計）。
+func (r *PostgresTodoRepository) Delete(ctx context.Context, id uint) (bool, error) {
 	result := r.db.WithContext(ctx).Delete(&model.Todo{}, id)
 	if result.Error != nil {
-		return fmt.Errorf("failed to delete todo: %w", result.Error)
+		return false, fmt.Errorf("failed to delete todo: %w", result.Error)
 	}
 
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("todo not found for delete")
-	}
-
-	return nil
+	return result.RowsAffected > 0, nil
 }

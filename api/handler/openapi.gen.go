@@ -58,6 +58,14 @@ type TodoResponse struct {
 	Title       string    `json:"title"`
 }
 
+// UpdateTodoRequest defines model for UpdateTodoRequest.
+type UpdateTodoRequest struct {
+	Completed   *bool      `json:"completed,omitempty"`
+	Description *string    `json:"description,omitempty"`
+	DueDate     *time.Time `json:"dueDate,omitempty"`
+	Title       *string    `json:"title,omitempty"`
+}
+
 // GetTodoListParams defines parameters for GetTodoList.
 type GetTodoListParams struct {
 	// AccountId 絞り込み対象のアカウントID
@@ -69,6 +77,9 @@ type RegisterAccountJSONRequestBody = RegisterAccountRequest
 
 // CreateTodoJSONRequestBody defines body for CreateTodo for application/json ContentType.
 type CreateTodoJSONRequestBody = CreateTodoRequest
+
+// UpdateTodoJSONRequestBody defines body for UpdateTodo for application/json ContentType.
+type UpdateTodoJSONRequestBody = UpdateTodoRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -87,9 +98,15 @@ type ServerInterface interface {
 	// TODOを作成
 	// (POST /todos)
 	CreateTodo(w http.ResponseWriter, r *http.Request)
+	// TODOを削除
+	// (DELETE /todos/{id})
+	DeleteTodo(w http.ResponseWriter, r *http.Request, id int64)
 	// TODOをIDで取得
 	// (GET /todos/{id})
 	GetTodoById(w http.ResponseWriter, r *http.Request, id int64)
+	// TODOを部分更新
+	// (PATCH /todos/{id})
+	UpdateTodo(w http.ResponseWriter, r *http.Request, id int64)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -126,9 +143,21 @@ func (_ Unimplemented) CreateTodo(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// TODOを削除
+// (DELETE /todos/{id})
+func (_ Unimplemented) DeleteTodo(w http.ResponseWriter, r *http.Request, id int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // TODOをIDで取得
 // (GET /todos/{id})
 func (_ Unimplemented) GetTodoById(w http.ResponseWriter, r *http.Request, id int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TODOを部分更新
+// (PATCH /todos/{id})
+func (_ Unimplemented) UpdateTodo(w http.ResponseWriter, r *http.Request, id int64) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -240,6 +269,32 @@ func (siw *ServerInterfaceWrapper) CreateTodo(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r.WithContext(ctx))
 }
 
+// DeleteTodo operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTodo(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithLocation("simple", false, "id", runtime.ParamLocationPath, chi.URLParam(r, "id"), &id)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTodo(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
 // GetTodoById operation middleware
 func (siw *ServerInterfaceWrapper) GetTodoById(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -257,6 +312,32 @@ func (siw *ServerInterfaceWrapper) GetTodoById(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetTodoById(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// UpdateTodo operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTodo(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithLocation("simple", false, "id", runtime.ParamLocationPath, chi.URLParam(r, "id"), &id)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTodo(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -395,7 +476,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/todos", wrapper.CreateTodo)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/todos/{id}", wrapper.DeleteTodo)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/todos/{id}", wrapper.GetTodoById)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/todos/{id}", wrapper.UpdateTodo)
 	})
 
 	return r

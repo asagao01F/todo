@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"todo/base/model"
+	"todo/base/usecase"
 )
 
 // 1. Usecaseのインターフェースを満たすテスト用のモック構造体を定義
@@ -19,6 +21,8 @@ type mockTodoUsecase struct {
 	fakeCreateTodoFn    func(ctx context.Context, title string, description string, accountId *int64, dueDate time.Time) (*model.Todo, error)
 	fakeGetTodoByIDFn   func(ctx context.Context, id uint) (*model.Todo, error)
 	fakeFetchTodoListFn func(ctx context.Context, accountId *int64) ([]*model.Todo, error)
+	fakeUpdateTodoFn    func(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error)
+	fakeDeleteTodoFn    func(ctx context.Context, id uint) error
 }
 
 func (m *mockTodoUsecase) CreateTodo(ctx context.Context, title string, description string, accountId *int64, dueDate time.Time) (*model.Todo, error) {
@@ -31,6 +35,14 @@ func (m *mockTodoUsecase) GetTodoByID(ctx context.Context, id uint) (*model.Todo
 
 func (m *mockTodoUsecase) FetchTodoList(ctx context.Context, accountId *int64) ([]*model.Todo, error) {
 	return m.fakeFetchTodoListFn(ctx, accountId)
+}
+
+func (m *mockTodoUsecase) UpdateTodo(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error) {
+	return m.fakeUpdateTodoFn(ctx, id, input)
+}
+
+func (m *mockTodoUsecase) DeleteTodo(ctx context.Context, id uint) error {
+	return m.fakeDeleteTodoFn(ctx, id)
 }
 
 // -----------------------------------------------------------------------------
@@ -202,4 +214,210 @@ func TestTodoHandler_GetTodoById(t *testing.T) {
 			t.Errorf("unexpected error message: %s", res.Message)
 		}
 	})
+}
+
+// -----------------------------------------------------------------------------
+// UpdateTodo (PATCH /todos/{id}) のテスト
+// -----------------------------------------------------------------------------
+func TestTodoHandler_UpdateTodo(t *testing.T) {
+	dueDate := time.Date(2026, 7, 1, 18, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name        string
+		id          int64
+		body        string
+		updateFn    func(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error)
+		wantStatus  int
+		wantMessage string
+		check       func(t *testing.T, res TodoResponse)
+	}{
+		{
+			name: "成功: 指定した項目だけがUsecaseに渡り、200 OKと更新後のデータを返すこと",
+			id:   7,
+			body: `{"completed": true, "dueDate": "2026-07-01T18:00:00Z"}`,
+			updateFn: func(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error) {
+				if id != 7 {
+					return nil, errors.New("wrong id passed to mock")
+				}
+				if input.Title != nil || input.Description != nil {
+					return nil, errors.New("omitted fields must be nil")
+				}
+				if input.Completed == nil || !*input.Completed || input.DueDate == nil || !input.DueDate.Equal(dueDate) {
+					return nil, errors.New("specified fields were not passed")
+				}
+				return &model.Todo{
+					ID:          id,
+					Title:       "既存タスク",
+					Description: "既存の説明",
+					IsCompleted: true,
+					DueDate:     *input.DueDate,
+					CreatedAt:   time.Now(),
+				}, nil
+			},
+			wantStatus: http.StatusOK,
+			check: func(t *testing.T, res TodoResponse) {
+				if res.Id != 7 || res.Title != "既存タスク" || !res.Completed || !res.DueDate.Equal(dueDate) {
+					t.Errorf("unexpected response: %+v", res)
+				}
+				if res.Description == nil || *res.Description != "既存の説明" {
+					t.Errorf("unexpected description: %v", res.Description)
+				}
+			},
+		},
+		{
+			name:        "失敗: 不正なJSONの場合、400を返すこと",
+			id:          7,
+			body:        `{invalid-json`,
+			wantStatus:  http.StatusBadRequest,
+			wantMessage: "不正なリクエスト形式です",
+		},
+		{
+			name:        "失敗: IDが0以下の場合、400を返すこと",
+			id:          0,
+			body:        `{"completed": true}`,
+			wantStatus:  http.StatusBadRequest,
+			wantMessage: "IDは1以上の整数で指定してください",
+		},
+		{
+			name: "失敗: タイトルが空の場合、400を返すこと",
+			id:   7,
+			body: `{"title": " "}`,
+			updateFn: func(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error) {
+				return nil, usecase.ErrEmptyTodoTitle
+			},
+			wantStatus:  http.StatusBadRequest,
+			wantMessage: "タイトルは空にできません",
+		},
+		{
+			name: "失敗: 対象が存在しない場合、404を返すこと",
+			id:   999,
+			body: `{"completed": true}`,
+			updateFn: func(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error) {
+				return nil, fmt.Errorf("wrapped: %w", usecase.ErrTodoNotFound)
+			},
+			wantStatus:  http.StatusNotFound,
+			wantMessage: "指定されたタスクが見つかりません",
+		},
+		{
+			name: "失敗: Usecaseでその他のエラーが起きた場合、500を返すこと",
+			id:   7,
+			body: `{"completed": true}`,
+			updateFn: func(ctx context.Context, id uint, input usecase.TodoUpdateInput) (*model.Todo, error) {
+				return nil, errors.New("database breakdown")
+			},
+			wantStatus:  http.StatusInternalServerError,
+			wantMessage: "TODOの更新に失敗しました",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewTodoHandler(&mockTodoUsecase{fakeUpdateTodoFn: tt.updateFn})
+
+			req := httptest.NewRequest(http.MethodPatch, "/todos/1", bytes.NewBufferString(tt.body))
+			rec := httptest.NewRecorder()
+
+			handler.UpdateTodo(rec, req, tt.id)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("expected status %d, got %d (body: %s)", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+
+			if tt.wantMessage != "" {
+				var res ErrorResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+					t.Fatalf("failed to unmarshal error response: %v", err)
+				}
+				if res.Message != tt.wantMessage {
+					t.Errorf("expected message %q, got %q", tt.wantMessage, res.Message)
+				}
+			}
+
+			if tt.check != nil {
+				var res TodoResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+					t.Fatalf("failed to unmarshal response: %v", err)
+				}
+				tt.check(t, res)
+			}
+		})
+	}
+}
+
+// -----------------------------------------------------------------------------
+// DeleteTodo (DELETE /todos/{id}) のテスト
+// -----------------------------------------------------------------------------
+func TestTodoHandler_DeleteTodo(t *testing.T) {
+	tests := []struct {
+		name        string
+		id          int64
+		deleteFn    func(ctx context.Context, id uint) error
+		wantStatus  int
+		wantMessage string
+	}{
+		{
+			name: "成功: 削除できた場合、204 No Contentでボディなしを返すこと",
+			id:   5,
+			deleteFn: func(ctx context.Context, id uint) error {
+				if id != 5 {
+					return errors.New("wrong id passed to mock")
+				}
+				return nil
+			},
+			wantStatus: http.StatusNoContent,
+		},
+		{
+			name:        "失敗: IDが0以下の場合、400を返すこと",
+			id:          -1,
+			wantStatus:  http.StatusBadRequest,
+			wantMessage: "IDは1以上の整数で指定してください",
+		},
+		{
+			name: "失敗: 対象が存在しない場合、404を返すこと",
+			id:   999,
+			deleteFn: func(ctx context.Context, id uint) error {
+				return usecase.ErrTodoNotFound
+			},
+			wantStatus:  http.StatusNotFound,
+			wantMessage: "指定されたタスクが見つかりません",
+		},
+		{
+			name: "失敗: Usecaseでその他のエラーが起きた場合、500を返すこと",
+			id:   5,
+			deleteFn: func(ctx context.Context, id uint) error {
+				return errors.New("database breakdown")
+			},
+			wantStatus:  http.StatusInternalServerError,
+			wantMessage: "TODOの削除に失敗しました",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewTodoHandler(&mockTodoUsecase{fakeDeleteTodoFn: tt.deleteFn})
+
+			req := httptest.NewRequest(http.MethodDelete, "/todos/1", nil)
+			rec := httptest.NewRecorder()
+
+			handler.DeleteTodo(rec, req, tt.id)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("expected status %d, got %d (body: %s)", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+
+			if tt.wantStatus == http.StatusNoContent && rec.Body.Len() != 0 {
+				t.Errorf("expected empty body, got %q", rec.Body.String())
+			}
+
+			if tt.wantMessage != "" {
+				var res ErrorResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+					t.Fatalf("failed to unmarshal error response: %v", err)
+				}
+				if res.Message != tt.wantMessage {
+					t.Errorf("expected message %q, got %q", tt.wantMessage, res.Message)
+				}
+			}
+		})
+	}
 }
