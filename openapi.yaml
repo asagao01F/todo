@@ -116,6 +116,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      summary: TODOを部分更新
+      description: |
+        パスパラメータで指定されたIDのTODOを部分更新します。
+        リクエストボディに含めた項目だけが更新され、省略した項目は元の値のまま残ります。
+      operationId: updateTodo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: TODOのID
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTodoRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+        '400':
+          description: 不正なリクエスト形式、無効なID、またはバリデーションエラー（タイトルが空など）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 指定されたTODOが見つからない場合
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバー内部エラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: TODOを削除
+      description: パスパラメータで指定されたIDのTODOを削除します。
+      operationId: deleteTodo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: TODOのID
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: 削除成功（レスポンスボディなし）
+        '400':
+          description: 無効なID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 指定されたTODOが見つからない場合
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバー内部エラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   # ---------------------------------------------------------------------------
   # 4. アカウント（新規追加分）
@@ -228,6 +306,24 @@ components:
         description:
           type: string
           example: "牛乳と卵を買う"
+
+    # TODO更新リクエスト（すべて任意。指定した項目だけ更新される）
+    UpdateTodoRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          example: "買い物に行く（夕方）"
+        description:
+          type: string
+          example: "牛乳と卵とパンを買う"
+        dueDate:
+          type: string
+          format: date-time
+          example: "2026-07-01T18:00:00Z"
+        completed:
+          type: boolean
+          example: true
 
     # TODOレスポンス
     TodoResponse:

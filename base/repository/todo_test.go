@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert" // go get github.com/stretchr/testify をしておくと便利です（標準の t.Errorf でも可）
 	"regexp"
@@ -94,4 +95,76 @@ func TestPostgresTodoRepository_FindByID(t *testing.T) {
 	// すべての期待値の検証
 	err := mock.ExpectationsWereMet()
 	assert.NoError(t, err)
+}
+
+// Update メソッドの単体テスト
+func TestPostgresTodoRepository_Update(t *testing.T) {
+	db, mock := SetupTestDB()
+	repo := NewPostgresTodoRepository(db)
+	ctx := context.Background()
+
+	todo := &model.Todo{
+		ID:          1,
+		AccountId:   &[]int64{1}[0],
+		Title:       "更新後タイトル",
+		Description: "更新後の説明",
+		IsCompleted: true,
+		DueDate:     time.Date(2026, 7, 1, 18, 0, 0, 0, time.UTC),
+		CreatedAt:   time.Date(2026, 6, 20, 1, 0, 0, 0, time.UTC),
+	}
+
+	// Save は主キー付きの構造体に対して全カラムの UPDATE を発行します
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "todo" SET "account_id"=$1,"title"=$2,"description"=$3,"is_completed"=$4,"due_date"=$5,"created_at"=$6,"updated_at"=$7 WHERE "id" = $8`)).
+		WithArgs(todo.AccountId, todo.Title, todo.Description, todo.IsCompleted, todo.DueDate, todo.CreatedAt, sqlmock.AnyArg(), todo.ID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	err := repo.Update(ctx, todo)
+
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Delete メソッドの単体テスト
+func TestPostgresTodoRepository_Delete(t *testing.T) {
+	tests := []struct {
+		name         string
+		rowsAffected int64
+		execErr      error
+		wantDeleted  bool
+		wantErr      bool
+	}{
+		{name: "削除できた場合、true を返す", rowsAffected: 1, wantDeleted: true},
+		{name: "対象が存在しない場合、エラーにせず false を返す", rowsAffected: 0, wantDeleted: false},
+		{name: "DBエラーの場合、エラーを返す", execErr: errors.New("db connection error"), wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, mock := SetupTestDB()
+			repo := NewPostgresTodoRepository(db)
+
+			mock.ExpectBegin()
+			exec := mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "todo" WHERE "todo"."id" = $1`)).
+				WithArgs(uint(1))
+			if tt.execErr != nil {
+				exec.WillReturnError(tt.execErr)
+				mock.ExpectRollback()
+			} else {
+				exec.WillReturnResult(sqlmock.NewResult(0, tt.rowsAffected))
+				mock.ExpectCommit()
+			}
+
+			deleted, err := repo.Delete(context.Background(), 1)
+
+			if tt.wantErr {
+				assert.ErrorIs(t, err, tt.execErr)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantDeleted, deleted)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
