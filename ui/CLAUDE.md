@@ -4,7 +4,9 @@ Guidance for Claude Code when working in this repository.
 
 ## Project overview
 
-Frontend for the `todo` REST API (Go, separate repository at `../todo`).
+Frontend for the `todo` REST API. The Go API lives at the repository root (see `../CLAUDE.md`); this directory is a separate application with its own container image.
+
+Run all `npm` commands from this `ui/` directory.
 
 - Build tool: Vite
 - UI: React 19 + TypeScript
@@ -43,9 +45,9 @@ As the app grows, use this layout:
 
 ## Backend API
 
-- Definition: `../todo/openapi.yaml` (the source of truth for request/response shapes)
+- Definition: `../openapi.yaml` (the source of truth for request/response shapes)
 - Endpoints: `GET /health`, `POST /todos`, `GET /todos?accountId=`, `GET /todos/{id}`, `POST /accounts`, `GET /accounts/{id}`
-- Running locally: `docker compose up -d --build` in `../todo` serves the API through nginx at `http://localhost/`
+- Running locally: `docker compose up -d --build` at the repository root serves the API through nginx at `http://localhost/`
 - To call the API from the dev server, add a `server.proxy` entry in `vite.config.ts` (e.g. `/todos` → `http://localhost`) rather than hard-coding the backend URL or relying on CORS
 - Keep TypeScript types in sync with `openapi.yaml`. Do not invent fields that the API does not return
 
@@ -66,5 +68,5 @@ As the app grows, use this layout:
 - Commit `package-lock.json` together with any `package.json` change
 - Do not commit `node_modules/` or `dist/`
 - When introducing a new React concept or library, briefly explain why it is needed
-- Do not push directly to main unless asked. Prefer a branch and a PR
+- Do not push directly to main. Create a branch and open a PR
 - Respond to the user in Japanese

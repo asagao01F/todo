@@ -2,6 +2,9 @@ module todo
 
 go 1.25.0
 
+// ui/ (React) 配下を go build ./... などの対象から外す（node_modules に .go ファイルが含まれることがあるため）
+ignore ./ui
+
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/go-chi/chi/v5 v5.3.0
